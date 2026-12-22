@@ -1,0 +1,10 @@
+// Create each one with Modeling > New measure (one at a time)
+// First: Modeling > New table
+Calendar = CALENDAR(DATE(2019,1,1), DATE(2022,12,31))
+
+Total Sales = SUM(superstore_clean[sales])
+Total Profit = SUM(superstore_clean[profit])
+Profit Margin % = DIVIDE([Total Profit], [Total Sales])
+Total Orders = DISTINCTCOUNT(superstore_clean[order_id])
+Sales LY = CALCULATE([Total Sales], SAMEPERIODLASTYEAR('Calendar'[Date]))
+Sales Growth % = DIVIDE([Total Sales] - [Sales LY], [Sales LY])

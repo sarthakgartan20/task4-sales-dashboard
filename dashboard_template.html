@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales Dashboard</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1b1f24}
+header{background:#1F4E79;color:#fff;padding:12px 20px}
+h1{font-size:20px;margin:0 0 8px}
+nav button{background:none;border:0;color:#cfe0f0;padding:6px 12px;cursor:pointer;font-size:14px}
+nav button.on{color:#fff;border-bottom:3px solid #E07A1F}
+.filters,.cards,.grid{display:flex;flex-wrap:wrap;gap:12px;padding:12px 20px 0}
+select{padding:5px;margin-left:5px}
+.card,.box{background:#fff;border-radius:8px;box-shadow:0 1px 3px #0002;padding:12px}
+.card{flex:1;min-width:150px}.card b{display:block;font-size:24px;color:#1F4E79}
+.box{flex:1;min-width:320px}.wide{flex-basis:100%}
+h3{margin:0 0 8px;font-size:15px}
+svg{width:100%;height:auto;font-size:11px}
+.page{display:none}.page.on{display:block;padding-bottom:20px}
+.key i{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px}
+</style></head><body>
+<header><h1>Superstore Sales Dashboard (2019 - 2022)</h1><nav>
+<button class="on" data-p="overview">Overview</button><button data-p="products">Products</button><button data-p="regions">Regions</button>
+</nav></header>
+<div class="filters" id="filters"></div>
+<div class="cards" id="cards"></div>
+<div class="page on" id="overview"><div class="grid">
+<div class="box wide"><h3>Monthly sales and profit <span class="key"><i style="background:#1F4E79"></i>Sales<i style="background:#E07A1F"></i>Profit</span></h3><div id="trend"></div></div>
+<div class="box"><h3>Sales by year</h3><div id="year"></div></div>
+<div class="box"><h3>Sales by segment</h3><div id="segment"></div></div></div></div>
+<div class="page" id="products"><div class="grid">
+<div class="box"><h3>Sales by category</h3><div id="category"></div></div>
+<div class="box"><h3>Profit by sub-category (red = loss)</h3><div id="sub"></div></div></div></div>
+<div class="page" id="regions"><div class="grid">
+<div class="box"><h3>Sales by region</h3><div id="rsales"></div></div>
+<div class="box"><h3>Profit by region</h3><div id="rprofit"></div></div></div></div>
+<script>
+const D=__DATA__;
+// columns: 0 year,1 month,2 region,3 category,4 segment,5 subcategory,6 sales,7 profit,8 order
+const F=[["Year",0],["Region",2],["Category",3],["Segment",4]], sel={};
+const $=id=>document.getElementById(id);
+const money=v=>(v<0?"-":"")+"$"+Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:0});
+F.forEach(([name,i])=>{
+  const vals=[...new Set(D.map(r=>r[i]))].sort();
+  const l=document.createElement("label"); l.textContent=name;
+  const s=document.createElement("select");
+  s.innerHTML="<option value=''>All</option>"+vals.map(v=>"<option>"+v+"</option>").join("");
+  s.onchange=()=>{sel[i]=s.value;draw()}; l.appendChild(s); $("filters").appendChild(l);
+});
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button,.page").forEach(e=>e.classList.remove("on"));
+  b.classList.add("on"); $(b.dataset.p).classList.add("on");
+});
+const filtered=skip=>D.filter(r=>F.every(([n,i])=>i===skip||!sel[i]||String(r[i])===sel[i]));
+const sum=(a,i)=>a.reduce((t,r)=>t+r[i],0);
+function group(a,key,val){const m={};a.forEach(r=>m[r[key]]=(m[r[key]]||0)+r[val]);return m}
+function bars(id,obj,sort){
+  let e=Object.entries(obj); if(sort)e.sort((a,b)=>b[1]-a[1]);
+  if(!e.length){$(id).textContent="No data";return}
+  const max=Math.max(...e.map(x=>Math.abs(x[1])))||1;
+  $(id).innerHTML="<svg viewBox='0 0 460 "+e.length*24+"'>"+e.map(([k,v],n)=>
+    "<text x='0' y='"+(n*24+15)+"'>"+k+"</text><rect x='100' y='"+(n*24+3)+"' height='17' width='"+(Math.abs(v)/max*270)+
+    "' fill='"+(v<0?"#C0392B":"#1F4E79")+"'><title>"+k+": "+money(v)+"</title></rect><text x='"+(105+Math.abs(v)/max*270)+"' y='"+(n*24+15)+"'>"+money(v)+"</text>").join("")+"</svg>";
+}
+function trend(a){
+  if(!a.length){$("trend").textContent="No data";return}
+  const keys=[...new Set(a.map(r=>r[0]*100+r[1]))].sort();
+  const s=keys.map(()=>0),p=keys.map(()=>0);
+  a.forEach(r=>{const n=keys.indexOf(r[0]*100+r[1]);s[n]+=r[6];p[n]+=r[7]});
+  const hi=Math.max(...s,...p,1),lo=Math.min(...p,0);
+  const x=n=>60+n*(920/Math.max(keys.length-1,1)), y=v=>210-(v-lo)/(hi-lo)*195;
+  const line=(v,c)=>"<polyline fill='none' stroke='"+c+"' stroke-width='2' points='"+v.map((q,n)=>x(n)+","+y(q)).join(" ")+"'/>"+
+    v.map((q,n)=>"<circle r='3' fill='"+c+"' cx='"+x(n)+"' cy='"+y(q)+"'><title>"+String(keys[n]%100).padStart(2,"0")+"/"+Math.floor(keys[n]/100)+": "+money(q)+"</title></circle>").join("");
+  let g=[0,hi/2,hi].map(v=>"<line x1='60' x2='980' y1='"+y(v)+"' y2='"+y(v)+"' stroke='#ddd'/><text x='0' y='"+(y(v)+4)+"'>"+money(v)+"</text>").join("");
+  keys.forEach((k,n)=>{if(n%Math.ceil(keys.length/12)==0)g+="<text text-anchor='middle' x='"+x(n)+"' y='232'>"+String(k%100).padStart(2,"0")+"/"+String(k).slice(2,4)+"</text>"});
+  $("trend").innerHTML="<svg viewBox='0 0 1000 240'>"+g+line(s,"#1F4E79")+line(p,"#E07A1F")+"</svg>";
+}
+function draw(){
+  const a=filtered(), s=sum(a,6), p=sum(a,7);
+  const all=filtered(0), y=sel[0]?+sel[0]:2022;
+  const cur=sum(all.filter(r=>r[0]===y),6), prev=sum(all.filter(r=>r[0]===y-1),6);
+  const cards=[["Total Sales",money(s)],["Total Profit",money(p)],["Profit Margin",s?(p/s*100).toFixed(1)+"%":"-"],
+    ["Orders",new Set(a.map(r=>r[8])).size.toLocaleString()],["Sales Growth "+y+" vs "+(y-1),prev?((cur/prev-1)*100).toFixed(1)+"%":"n/a"]];
+  $("cards").innerHTML=cards.map(c=>"<div class='card'>"+c[0]+"<b>"+c[1]+"</b></div>").join("");
+  trend(a);
+  bars("year",group(a,0,6)); bars("segment",group(a,4,6),1); bars("category",group(a,3,6),1);
+  bars("sub",group(a,5,7),1); bars("rsales",group(a,2,6),1); bars("rprofit",group(a,2,7),1);
+}
+draw();
+</script></body></html>
